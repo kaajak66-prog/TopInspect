@@ -293,6 +293,98 @@ class TransformerAutoencoder(nn.Module):
         return output
 
 
+class NoGraphEncoder(nn.Module):
+    """Flat MLP encoder — no graph structure, just source+dest edge features.
+
+    This is the ablation baseline for GraphIDS: it replaces the E-GraphSAGE
+    encoder with a simple linear projection, feeding edge features directly
+    into the Transformer AE. The rest of the pipeline (training, LOE,
+    evaluation) is identical.
+
+    Signature matches SAGELayer.forward() so it's a drop-in replacement.
+    """
+
+    def __init__(self, edim_in, edim_out, dropout_rate=0.0):
+        super().__init__()
+        self.fc = nn.Sequential(
+            nn.Linear(edim_in * 2, edim_out * 2),
+            nn.ReLU(),
+            nn.Dropout(dropout_rate),
+            nn.Linear(edim_out * 2, edim_out),
+        )
+        self.reset_parameters()
+
+    def reset_parameters(self):
+        for layer in self.fc:
+            if isinstance(layer, nn.Linear):
+                nn.init.xavier_normal_(layer.weight, gain=nn.init.calculate_gain("relu"))
+                nn.init.zeros_(layer.bias)
+
+    def forward(self, edge_index, edge_attr, edge_couples, num_nodes):
+        """Project src+dest edge features — ignore graph structure entirely."""
+        del edge_index, num_nodes  # explicitly unused
+        src_feat = edge_attr[edge_couples[:, 0]]
+        dst_feat = edge_attr[edge_couples[:, 1]]
+        return self.fc(torch.cat([src_feat, dst_feat], dim=1))
+
+
+class PlainAE(nn.Module):
+    """GraphIDS ablation: remove GNN, keep Transformer AE.
+
+    Uses NoGraphEncoder to project raw edge features, then the same
+    TransformerAutoencoder for masked reconstruction. Same save/load
+    interface as TopInspect so trainers work unchanged.
+    """
+
+    def __init__(
+        self,
+        ndim_in,
+        edim_in,
+        edim_out,
+        embed_dim,
+        num_heads,
+        num_layers,
+        window_size=512,
+        dropout=0.0,
+        ae_dropout=0.1,
+        positional_encoding=None,
+        agg_type="mean",
+        mask_ratio=0.15,
+        encoder_type="baseline",
+    ):
+        super().__init__()
+        # encoder_type is ignored — NoGraphEncoder has no variants
+        del encoder_type, agg_type, ndim_in
+        self.encoder = NoGraphEncoder(edim_in, edim_out, dropout)
+        self.transformer = TransformerAutoencoder(
+            edim_out,
+            embed_dim,
+            num_heads,
+            num_layers,
+            ae_dropout,
+            window_size,
+            positional_encoding,
+            mask_ratio,
+        )
+
+    def save_checkpoint(self, path, optimizer=None, epoch=0, threshold=None):
+        checkpoint = {
+            "model_state_dict": self.state_dict(),
+            "epoch": epoch,
+            "threshold": threshold,
+        }
+        if optimizer:
+            checkpoint["optimizer_state_dict"] = optimizer.state_dict()
+        torch.save(checkpoint, path)
+
+    def load_checkpoint(self, path, optimizer=None):
+        checkpoint = torch.load(path, weights_only=True)
+        self.load_state_dict(checkpoint["model_state_dict"])
+        if optimizer and "optimizer_state_dict" in checkpoint:
+            optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        return checkpoint["epoch"], checkpoint["threshold"]
+
+
 class TopInspect(nn.Module):
     def __init__(
         self,

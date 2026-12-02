@@ -12,6 +12,7 @@ from models.topinspect import TopInspect
 from utils.dataloaders import NetFlowDataset
 from utils.parser import Parser
 from utils.trainers import test, train
+from utils.trainers_unsupervised import train_unsupervised
 
 # Suppress this warning: even if in prototype stage, it works correctly for our use case
 warnings.filterwarnings(
@@ -145,21 +146,45 @@ def main(run):
             drop_last=False,
         )
         print("Starting training...")
-        model, threshold = train(
-            model,
-            config.window_size,
-            config.step_percent,
-            config.ae_batch_size,
-            train_loader,
-            val_loader,
-            start_epoch,
-            config.num_epochs,
-            optimizer,
-            run,
-            config.patience,
-            checkpoint,
-            device=device,
-        )
+        if config.data_type == "mixed" or getattr(config, "loe", False):
+            # Unsupervised path: warm-up on mixed data, then MAD/LOE
+            # pseudo-label self-training. No labels are used at any stage.
+            model, threshold = train_unsupervised(
+                model,
+                config.window_size,
+                config.step_percent,
+                config.ae_batch_size,
+                train_loader,
+                val_loader,
+                start_epoch,
+                config.num_epochs,
+                optimizer,
+                run,
+                config.patience,
+                checkpoint,
+                device=device,
+                num_self_train_rounds=getattr(config, "num_self_train_rounds", 3),
+                mad_multiplier=getattr(config, "mad_multiplier", 5.0),
+                attack_loss_weight=getattr(config, "attack_loss_weight", 1.0),
+                loe_mode=getattr(config, "loe", False),
+                contamination_rate=getattr(config, "contamination_rate", 0.05),
+            )
+        else:
+            model, threshold = train(
+                model,
+                config.window_size,
+                config.step_percent,
+                config.ae_batch_size,
+                train_loader,
+                val_loader,
+                start_epoch,
+                config.num_epochs,
+                optimizer,
+                run,
+                config.patience,
+                checkpoint,
+                device=device,
+            )
 
     print("Evaluating on test set...")
     test_f1, test_pr_auc, errors, test_labels, prediction_time = test(
@@ -241,6 +266,11 @@ if __name__ == "__main__":
             "dropout": args.dropout,
             "positional_encoding": args.positional_encoding,
             "fraction": args.fraction,
+            "num_self_train_rounds": args.num_self_train_rounds,
+            "mad_multiplier": args.mad_multiplier,
+            "attack_loss_weight": args.attack_loss_weight,
+            "loe": args.loe,
+            "contamination_rate": args.contamination_rate,
         }
     if not args.wandb:
         os.environ["WANDB_MODE"] = "offline"

@@ -180,3 +180,34 @@ class Parser(argparse.ArgumentParser):
             default=512,
             help="Window size for the anomaly detection algorithm",
         )
+        # ---- Unsupervised training arguments ----
+        self.add_argument(
+            "--num_self_train_rounds",
+            type=int,
+            default=3,
+            help="Number of MAD self-training rounds after warm-up",
+        )
+        self.add_argument(
+            "--mad_multiplier",
+            type=float,
+            default=5.0,
+            help="Multiplier for MAD threshold (3=sensitive, 5=balanced, 10=conservative)",
+        )
+        self.add_argument(
+            "--attack_loss_weight",
+            type=float,
+            default=5.0,
+            help="Weight of the anomaly-push term in label-aware loss",
+        )
+        self.add_argument(
+            "--loe",
+            action="store_true",
+            default=False,
+            help="Use LOE-style top-alpha labeling instead of MAD",
+        )
+        self.add_argument(
+            "--contamination_rate",
+            type=float,
+            default=0.05,
+            help="Contamination rate alpha for LOE (fraction of samples assumed anomalous)",
+        )

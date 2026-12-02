@@ -139,6 +139,17 @@ class NetFlowDataset:
 
         df = pd.read_csv(os.path.join(self.raw_dir, f"{self.name}.csv"))
 
+        # Map CICFlowMeter column names (CIC-ToN-IoT, etc.) to NetFlow standard names
+        _COLUMN_RENAME = {
+            "Src IP": "IPV4_SRC_ADDR",
+            "Dst IP": "IPV4_DST_ADDR",
+            "Timestamp": "FLOW_START_MILLISECONDS",
+        }
+        for _old, _new in _COLUMN_RENAME.items():
+            if _old in df.columns and _new not in df.columns:
+                df = df.rename(columns={_old: _new})
+                print(f"  Renamed column: {_old} -> {_new}")
+
         if self.fraction is not None:
             df = df.groupby(by="Attack").sample(
                 frac=self.fraction, random_state=self.seed
@@ -147,8 +158,23 @@ class NetFlowDataset:
         x = df.drop(columns=["Attack", "Label"])
         y = df[["Attack", "Label"]]
 
+        # Drop any remaining non-numeric columns (e.g. "Dataset" in some CSVs)
+        # Use pd.to_numeric to force-coerce any non-numeric values to NaN, then fill
+        for c in list(x.columns):
+            if c in ["IPV4_SRC_ADDR", "IPV4_DST_ADDR"]:
+                continue
+            if not pd.api.types.is_numeric_dtype(x[c]):
+                x[c] = pd.to_numeric(x[c], errors="coerce")
+                print(f"  Coerced non-numeric column to numeric: {c}")
+        # Re-fill any newly created NaN from coercion
+        x = x.fillna(0)
+
         x = x.replace([np.inf, -np.inf], np.nan)
         x = x.fillna(0)
+        # Clip extreme values to avoid overflow when casting to float32
+        # Only clip numeric columns (skip IP addresses and any other non-numeric cols)
+        numeric_cols = [c for c in x.columns if pd.api.types.is_numeric_dtype(x[c])]
+        x[numeric_cols] = x[numeric_cols].clip(-3.4e38, 3.4e38)
 
         if "v3" in self.name:
             edge_features = [
@@ -177,6 +203,8 @@ class NetFlowDataset:
 
         if self.data_type == "benign":
             df_train = df_train[df_train["Label"] == 0]
+        elif self.data_type == "mixed":
+            pass  # Keep all data, including attacks — for unsupervised training
 
         scaler = None
         if os.path.exists(self.scaler_path):
@@ -187,13 +215,16 @@ class NetFlowDataset:
                 print(f"Failed to load scaler: {e}. Creating new one.")
         if scaler is None:
             scaler = MinMaxScaler()
-            scaler.fit(df_train[edge_features])
+            # Convert to float32 before fitting to reduce memory footprint.
+            # float64 would require ~9 GB for 22M rows × 51 features;
+            # float32 halves that and MinMaxScaler precision is unaffected.
+            scaler.fit(df_train[edge_features].astype("float32"))
             os.makedirs(os.path.dirname(self.scaler_path), exist_ok=True)
             with open(self.scaler_path, "wb") as f:
                 pickle.dump(scaler, f)
 
-        df_train[edge_features] = scaler.transform(df_train[edge_features])
-        df_val_test_scaled = scaler.transform(df_val_test[edge_features])
+        df_train[edge_features] = scaler.transform(df_train[edge_features].astype("float32"))
+        df_val_test_scaled = scaler.transform(df_val_test[edge_features].astype("float32"))
         df_val_test[edge_features] = np.clip(df_val_test_scaled, -10, 10)
 
         df_val, df_test = train_test_split(

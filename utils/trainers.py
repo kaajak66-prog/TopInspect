@@ -120,13 +120,34 @@ def train(
     return model, chk["threshold"]
 
 
-def find_threshold(errors, labels=None, method="unsupervised", multiplier=10.0):
+def find_threshold(errors, labels=None, method="unsupervised", multiplier=10.0, contamination=0.05):
     if method == "unsupervised":
+        # PRIMARY: contamination quantile — directly implements the
+        # assumption that alpha fraction of data is anomalous.
+        # Scale-invariant: works at any error magnitude.
+        k = max(1, int(len(errors) * contamination))
+        quantile_threshold = errors.topk(k, largest=True).values[-1].item()
+
+        # MAD threshold — proven method when errors have clear spread
         median = errors.median()
-        mad = (
-            errors - median
-        ).abs().median() * 1.4826  # Factor for normal distribution
-        best_threshold = median + multiplier * mad
+        mad = (errors - median).abs().median() * 1.4826
+        mad_threshold = median + multiplier * mad
+
+        # Z-score fallback — scale-invariant safety net for collapsed errors
+        mean_err = errors.mean().item()
+        std_err = errors.std().item()
+        z_threshold = mean_err + 2.0 * std_err if std_err > 1e-20 else 0.0
+
+        # Use contamination quantile as primary (most principled for LOE).
+        # Fall back to the maximum of MAD/z-score when quantile is degenerate.
+        if quantile_threshold > 1e-15:
+            best_threshold = quantile_threshold
+        else:
+            best_threshold = max(mad_threshold, z_threshold)
+
+        # Floor — never return zero
+        if best_threshold <= 1e-15:
+            best_threshold = max(errors.max().item() * 0.1, 1e-10)
     elif method == "supervised" and labels is not None:
         best_f1 = 0.0
         best_threshold = errors.mean()

@@ -182,12 +182,25 @@ PyG 实现；权重、阈值和 Transformer 参数保持原样。许可证和上
 仓库内的权重可直接用于演示。复现训练需要准备完整数据集：
 
 ```bash
-# TopInspect
+# TopInspect（有监督阈值选择，训练集为正常流量）
 uv run python main.py
+
+# TopInspect 无监督版：混合流量预热 + LOE/MAD 伪标签自训练
+# 需将 data_type 设为 mixed，全程不使用人工标签
+uv run python main.py --dataset NF-UNSW-NB15-v3 --data_type mixed --loe
 
 # Anomal-E-CBLOF 基线
 uv run python scripts/train_anomal_e.py
 ```
+
+无监督训练实现见 [`utils/trainers_unsupervised.py`](utils/trainers_unsupervised.py)：
+预热阶段在含攻击的混合流量上执行标准 MSE 重构；自训练阶段按重构误差取
+Top-α（`--contamination_rate`，默认 0.05）生成潜在异常伪标签，伪正常样本最小化
+重构误差、伪异常样本施加推离约束（`--attack_loss_weight`），迭代
+`--num_self_train_rounds` 轮。也可用 `--mad_multiplier` 切换 MAD 阈值伪标签。
+示例配置见 [`configs/loe_v2_baseline.yaml`](configs/loe_v2_baseline.yaml)。
+`models/topinspect.py` 中另提供 `PlainAE`/`NoGraphEncoder` 无图编码器消融模型，
+用于对照验证拓扑建模的贡献。
 
 完整训练数据未纳入仓库；随仓库提供的是比赛演示所需的测试划分与归一化器。
 
