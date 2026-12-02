@@ -49,14 +49,15 @@ function initAmbient() { if (!reduceMotion) rT(gsap.to('#gOverlay', { opacity:0.
 /* ═══ MODEL SELECTION ═══ */
 var currentModel = 'improved';
 // Track which models have completed a replay run and their results.
-// improved = 优化后模型（主检测）；baseline = 基础模型（同图按需跑）。
+// improved = 优化后模型；graphids = 作者原版；baseline = Anomal-E。
 var modelRunState = {
   improved: { hasRun: false, accuracy: 0, flows: 0, anomalies: 0, anomalyRate: 0, detectCount: 0, latency: 0, recall: 0, f1: 0, fpr: 0 },
+  graphids: { hasRun: false, accuracy: 0, flows: 0, anomalies: 0, anomalyRate: 0, detectCount: 0, latency: 0, recall: 0, f1: 0, fpr: 0 },
   baseline: { hasRun: false, accuracy: 0, flows: 0, anomalies: 0, anomalyRate: 0, detectCount: 0, latency: 0, recall: 0, f1: 0, fpr: 0 }
 };
 
 function selectModel(model, btn) {
-  if (model !== 'improved' && model !== 'baseline') return;
+  if (model !== 'improved' && model !== 'graphids' && model !== 'baseline') return;
   if (model === currentModel) {
     showToast('<i class="fa-solid fa-circle-check"></i> 当前已是' + _modelLabel(model) + '模型', 'info');
     return;
@@ -105,13 +106,17 @@ function syncModelUI() {
   }
 }
 
-function _modelLabel(model) { return model === 'baseline' ? 'Anomal-E-CBLOF' : 'TopInspect（拓察）'; }
+function _modelLabel(model) {
+  if (model === 'baseline') return 'Anomal-E-CBLOF';
+  if (model === 'graphids') return 'GraphIDS 版';
+  return 'TopInspect（拓察）';
+}
 
 // 加载并渲染指定模型在当前 job 上的真实拓扑数据。已缓存则秒回，否则首次基础模型
 // 后端按需跑一次（几百 ms），期间显示 loading。
 async function loadModelData(model) {
   replayState.playing = false;
-  _setHTML('btnPlayPause', '<i class="fa-solid fa-play"></i>');
+  _setHTML('btnPlayPause', '<i class="fa-solid fa-play"></i><span class="replay-label">播放</span>');
   _setHTML('btnReplay', '<i class="fa-solid fa-play"></i> 播放');
   clearTimeout(replayState.timer);
   // 切模型 = 换一份检测结果，必须清空上一个模型残留的告警与累积态，
@@ -568,7 +573,7 @@ function toggleReplay() {
   replayState.playing = !replayState.playing;
   var icon = replayState.playing ? 'fa-pause' : 'fa-play';
   var label = replayState.playing ? ' 暂停' : ' 播放';
-  _setHTML('btnPlayPause', '<i class="fa-solid ' + icon + '"></i>');
+  _setHTML('btnPlayPause', '<i class="fa-solid ' + icon + '"></i><span class="replay-label">' + (replayState.playing ? '暂停' : '播放') + '</span>');
   _setHTML('btnReplay', '<i class="fa-solid ' + icon + '"></i>' + label);
   if (replayState.playing) { replayDone = false; if (replayState.position === 0) replayTick(0); runReplay(); }
   else { clearTimeout(replayState.timer); }
@@ -581,7 +586,7 @@ function runReplay() {
   replayState.position++;
   if (replayState.position > TOTAL_STEPS) {
     replayState.position = TOTAL_STEPS; replayState.playing = false;
-    _setHTML('btnPlayPause', '<i class="fa-solid fa-play"></i>');
+    _setHTML('btnPlayPause', '<i class="fa-solid fa-play"></i><span class="replay-label">播放</span>');
     _setHTML('btnReplay', '<i class="fa-solid fa-play"></i> 播放');
     var ds=document.getElementById('detectStatus'); if(ds) ds.textContent='检测完成';
     var dsl=document.getElementById('detectStatusLeft'); if(dsl) dsl.textContent='检测完成';
@@ -745,16 +750,17 @@ function setReplaySpeed(spd, btn){
 function _setText(id,t){ var el=document.getElementById(id); if(el) el.textContent=t; }
 function replayStepForward() { replayState.position = Math.min(TOTAL_STEPS, replayState.position + 1); replayTick(replayState.position); }
 function replayStepBack() { replayState.position = Math.max(0, replayState.position - 1); replayTick(replayState.position); }
-function replaySkipForward() { replayState.position = Math.min(TOTAL_STEPS, replayState.position + 10); replayTick(replayState.position); }
-function replaySkipBack() { replayState.position = Math.max(0, replayState.position - 10); replayTick(replayState.position); }
+function replaySkipForward() { replayState.position = TOTAL_STEPS; replayTick(replayState.position); }
+function replaySkipBack() { replayState.position = 0; replayTick(0); }
 
 function resetReplayData() {
   replayState.playing = false; replayState.position = 0; replayDone = false;
   clearTimeout(replayState.timer);
-  _setHTML('btnPlayPause', '<i class="fa-solid fa-play"></i>');
+  _setHTML('btnPlayPause', '<i class="fa-solid fa-play"></i><span class="replay-label">播放</span>');
   _setHTML('btnReplay', '<i class="fa-solid fa-play"></i> 播放');
   // Clear all model run data
   modelRunState.improved = { hasRun: false, accuracy: 0, flows: 0, anomalies: 0, anomalyRate: 0, detectCount: 0, latency: 0, recall: 0, f1: 0, fpr: 0, _savedFlows: null };
+  modelRunState.graphids = { hasRun: false, accuracy: 0, flows: 0, anomalies: 0, anomalyRate: 0, detectCount: 0, latency: 0, recall: 0, f1: 0, fpr: 0, _savedFlows: null };
   modelRunState.baseline = { hasRun: false, accuracy: 0, flows: 0, anomalies: 0, anomalyRate: 0, detectCount: 0, latency: 0, recall: 0, f1: 0, fpr: 0, _savedFlows: null };
   allFlows = [];
   allAlertsCache = [];

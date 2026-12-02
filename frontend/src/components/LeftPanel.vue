@@ -33,6 +33,7 @@
         <div class="spot-glow"></div>
         <div class="card-title titlefx"><i class="fa-solid fa-microchip tfx-ico"></i> 检测模型</div>
         <button class="model-btn active" data-model="improved" onclick="selectModel('improved',this)"><span class="check">&#10003;</span> TopInspect（拓察）<div class="model-sub">Graph AutoEncoder · 低误报优化版</div></button>
+        <button class="model-btn" data-model="graphids" onclick="selectModel('graphids',this)"><span class="check">&#10003;</span> GraphIDS 版<div class="model-sub">NeurIPS 2025 · 官方预训练权重</div></button>
         <button class="model-btn" data-model="baseline" onclick="selectModel('baseline',this)"><span class="check">&#10003;</span> Anomal-E-CBLOF<div class="model-sub">E-GraphSAGE + CBLOF · 论文基线</div></button>
         <div style="display:flex;align-items:center;gap:6px;margin-top:8px">
           <span id="modelRunBadgeSup" class="run-badge idle"><span class="rb-dot"></span>TopInspect: 未运行</span>
@@ -42,12 +43,13 @@
       <div class="card spot">
         <div class="spot-glow"></div>
         <div class="card-title titlefx"><i class="fa-solid fa-circle-play tfx-ico"></i> 回放控制</div>
+        <div class="replay-help">检测完成后，按时间顺序重现流量、拓扑和告警变化。</div>
         <div class="replay-btns">
-          <button onclick="replaySkipBack()" title="回到起点"><i class="fa-solid fa-backward"></i></button>
-          <button onclick="replayStepBack()" title="上一步"><i class="fa-solid fa-caret-left"></i></button>
-          <button onclick="toggleReplay()" id="btnPlayPause"><i class="fa-solid fa-play"></i></button>
-          <button onclick="replayStepForward()" title="下一步"><i class="fa-solid fa-caret-right"></i></button>
-          <button onclick="replaySkipForward()" title="跳到结尾"><i class="fa-solid fa-forward"></i></button>
+          <button type="button" onclick="replaySkipBack()" title="回到起点" aria-label="回到起点"><i class="fa-solid fa-backward-step"></i><span class="replay-label">起点</span></button>
+          <button type="button" onclick="replayStepBack()" title="后退一步" aria-label="后退一步"><i class="fa-solid fa-caret-left"></i><span class="replay-label">后退</span></button>
+          <button type="button" onclick="toggleReplay()" id="btnPlayPause" title="播放或暂停" aria-label="播放或暂停"><i class="fa-solid fa-play"></i><span class="replay-label">播放</span></button>
+          <button type="button" onclick="replayStepForward()" title="前进一步" aria-label="前进一步"><i class="fa-solid fa-caret-right"></i><span class="replay-label">前进</span></button>
+          <button type="button" onclick="replaySkipForward()" title="跳到结尾" aria-label="跳到结尾"><i class="fa-solid fa-forward-step"></i><span class="replay-label">结尾</span></button>
         </div>
         <button onclick="resetReplayData()" style="width:100%;margin-top:6px;padding:4px;background:rgba(255,45,85,0.06);border:1px solid rgba(255,45,85,0.15);color:var(--danger);font-size:8px;font-family:var(--font-mono);border-radius:3px;cursor:pointer;transition:all 0.2s"><i class="fa-solid fa-rotate-left"></i> 重置全部数据</button>
         <div class="replay-progress" style="max-width:none"><div class="fill" id="replayFill2"></div></div>

@@ -66,10 +66,11 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
 .replay-progress .fill{height:100%;width:0%;background:var(--accent);border-radius:2px;box-shadow:0 0 6px rgba(0,212,255,0.4);transition:width 0.2s}
 
 /* ═══ MAIN AREA — 3 columns ═══ */
-#main-area{display:grid;grid-template-columns:300px 1fr 360px;grid-template-rows:1fr;overflow:hidden;position:relative}
+#main-area{display:grid;grid-template-columns:300px 1fr 360px;grid-template-rows:minmax(0,1fr);min-width:0;min-height:0;overflow:hidden;position:relative}
 
 /* Left */
-#left-panel{display:flex;flex-direction:column;gap:10px;padding:12px 11px;overflow-y:auto;background:linear-gradient(180deg, rgba(6,14,26,0.5) 0%, rgba(6,14,26,0.2) 100%); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border-right:1px solid rgba(0,212,255,0.15); box-shadow: 10px 0 30px rgba(0,0,0,0.5);z-index:100}
+#left-panel{display:flex;flex-direction:column;gap:10px;padding:12px 11px;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;background:linear-gradient(180deg, rgba(6,14,26,0.5) 0%, rgba(6,14,26,0.2) 100%); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border-right:1px solid rgba(0,212,255,0.15); box-shadow: 10px 0 30px rgba(0,0,0,0.5);z-index:100}
+#left-panel > .card{flex:0 0 auto}
 
 /* Center — topology + alert strip */
 #topo-area{display:flex;flex-direction:column;position:relative;overflow:hidden;background: radial-gradient(ellipse at 45% 40%, rgba(0,212,255,0.08) 0%, transparent 60%), radial-gradient(ellipse at 55% 55%, rgba(0,212,255,0.04) 0%, transparent 50%), linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 30px 30px, 30px 30px; background-position: center;}
@@ -147,6 +148,7 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
 .timeline-scroll::-webkit-scrollbar-thumb:hover{background:rgba(0,212,255,0.5)}
 
 .stat-row{display:flex;gap:6px;margin-bottom:6px}
+.stat-row:last-child{margin-bottom:0}
 .stat-cell{flex:1;text-align:center;padding:7px 4px;background:rgba(0,212,255,0.03);border-radius:6px;border:1px solid rgba(0,212,255,0.06);transition:border-color 0.2s,background 0.2s}
 .stat-cell:hover{border-color:rgba(0,212,255,0.2);background:rgba(0,212,255,0.06)}
 .stat-cell .val{font-size:16px;font-weight:700;font-family:var(--font-mono);line-height:1.1}
@@ -171,7 +173,7 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
 .threat-meter .tm-label{display:flex;justify-content:space-between;font-size:9px;color:var(--text-dim);margin-bottom:4px;font-family:var(--font-mono)}
 .threat-meter .tm-track{height:7px;background:rgba(10,20,38,0.7);border-radius:4px;overflow:hidden}
 .threat-meter .tm-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--warn),var(--danger));box-shadow:0 0 8px rgba(255,45,85,0.4);transition:width 0.6s cubic-bezier(0.16,1,0.3,1)}
-.threat-foot{display:flex;justify-content:space-between;font-size:9px;color:var(--text-dim);font-family:var(--font-mono)}
+.threat-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:9px;color:var(--text-dim);font-family:var(--font-mono);line-height:1.45}
 .threat-foot b{color:var(--accent);font-weight:700}
 .threat-foot i{color:var(--accent);margin-right:3px}
 
@@ -185,15 +187,17 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
 .atk-bar-fill.hot{background:linear-gradient(90deg,#991122,#ff2d55);box-shadow:0 0 6px rgba(255,45,85,0.4)}
 .atk-cnt{font-size:9px;font-weight:700;font-family:var(--font-mono);width:48px;text-align:right;color:var(--text-dim)}
 
-.model-btn{display:block;width:100%;padding:8px 10px;margin-bottom:5px;border-radius:6px;border:1px solid rgba(0,212,255,0.10);background:rgba(0,212,255,0.02);color:var(--text-dim);font-size:10px;font-family:var(--font-mono);cursor:pointer;text-align:left;transition:border-color 0.18s,background 0.18s,color 0.18s,transform 0.18s}
+.model-btn{display:block;width:100%;padding:8px 10px;margin-bottom:5px;border-radius:6px;border:1px solid rgba(0,212,255,0.10);background:rgba(0,212,255,0.02);color:var(--text-dim);font-size:10px;line-height:1.35;font-family:var(--font-mono);cursor:pointer;text-align:left;white-space:normal;overflow-wrap:anywhere;transition:border-color 0.18s,background 0.18s,color 0.18s,transform 0.18s}
 .model-btn:hover{border-color:rgba(0,212,255,0.3);color:var(--text);transform:translateX(2px)}
 .model-btn.active{background:rgba(0,212,255,0.10);border-color:rgba(0,212,255,0.35);color:var(--accent);font-weight:700}
 .model-btn .check{visibility:hidden;margin-right:3px}
 .model-btn.active .check{visibility:visible}
-.model-btn .model-sub{font-size:8px;color:var(--text-dim);margin-top:2px;font-family:var(--font-body)}
+.model-btn .model-sub{font-size:8px;color:var(--text-dim);margin-top:4px;line-height:1.45;font-family:var(--font-body);font-weight:500}
 
-.replay-btns{display:flex;gap:3px;margin-bottom:6px}
-.replay-btns button{flex:1;padding:6px 2px;background:rgba(0,212,255,0.05);border:1px solid rgba(0,212,255,0.10);border-radius:5px;color:var(--text);font-size:10px;cursor:pointer;font-family:var(--font-mono);transition:background 0.18s,border-color 0.18s,transform 0.12s}
+.replay-help{margin:-3px 0 9px;color:var(--text-dim);font-family:var(--font-body);font-size:10px;line-height:1.5}
+.replay-btns{display:flex;gap:4px;margin-bottom:6px}
+.replay-btns button{flex:1;min-width:0;padding:6px 2px;background:rgba(0,212,255,0.05);border:1px solid rgba(0,212,255,0.10);border-radius:5px;color:var(--text);font-size:10px;cursor:pointer;font-family:var(--font-mono);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;transition:background 0.18s,border-color 0.18s,transform 0.12s}
+.replay-btns .replay-label{font-size:8px;line-height:1;color:var(--text-dim);font-family:var(--font-body);white-space:nowrap}
 .replay-btns button:hover{background:rgba(0,212,255,0.14);border-color:var(--accent)}
 .replay-btns button:active{transform:scale(0.94)}
 

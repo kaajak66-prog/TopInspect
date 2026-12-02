@@ -25,7 +25,8 @@
 | 可视化拓扑 | 动态展示通信关系、异常边、高风险节点与节点详情 |
 | 检测任务与回放 | 上传 NetFlow v3 CSV，异步执行推理，通过 SSE 返回进度并按时间轴回放 |
 | 告警研判 | 聚合异常流量、攻击类型、源/目标 IP 与关键流量特征 |
-| 模型对比 | 对比 TopInspect、优化前模型与 Anomal-E-CBLOF 基线 |
+| 模型对比 | 对比 GraphIDS 作者原版、TopInspect 优化版与 Anomal-E-CBLOF 基线 |
+| GraphIDS 原版 | 集成作者 DGL 分支发布的 NF-UNSW-NB15-v3 官方预训练 checkpoint |
 | 分析报告 | 根据真实检测指标生成结构化报告；配置 DeepSeek 后可启用 AI 研判文字 |
 
 > 当前开源版本面向 **NetFlow CSV 批量推理与结果回放**。持续抓包、镜像口实时接入和生产环境权限体系不在本仓库范围内。
@@ -90,6 +91,16 @@ flowchart LR
 - Node.js 20+ 与 npm
 - Git LFS
 - 推荐 NVIDIA GPU 与 CUDA 12.4；当前锁文件使用 PyTorch cu124 / PyG 对应构建
+
+推荐为本项目创建独立 Conda 环境：
+
+```powershell
+conda create -n TopInspect python=3.11 -y
+conda activate TopInspect
+```
+
+当前仓库也可使用 CPU 版 PyTorch；GraphIDS 原版权重的 PyG 兼容加载器不要求
+安装 DGL。
 
 ### 2. 获取代码和大文件
 
@@ -156,6 +167,17 @@ npm run dev
 Vite 开发服务器默认运行于 `http://127.0.0.1:5173`，并将 `/api` 代理到 `http://127.0.0.1:8000`。
 
 ## 模型训练
+
+### GraphIDS 作者原版
+
+仓库额外集成了 [lorenzo9uerra/GraphIDS](https://github.com/lorenzo9uerra/GraphIDS)
+`dgl` 分支发布的 `GraphIDS_NF-UNSW-NB15-v3.ckpt`。运行时通过
+[`models/graphids.py`](models/graphids.py) 将单跳 DGL state_dict 键名映射到等价
+PyG 实现；权重、阈值和 Transformer 参数保持原样。许可证和上游来源见
+[`third_party/graphids/`](third_party/graphids/)。
+
+在拓扑页模型选择器和模型对比页中选择“GraphIDS（作者原版）”即可对同一份
+上传数据运行原版模型。
 
 仓库内的权重可直接用于演示。复现训练需要准备完整数据集：
 

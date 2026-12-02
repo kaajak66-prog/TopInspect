@@ -17,7 +17,7 @@ onUnmounted(() => {
 <template>
   <div id="statsbar">
     <span>模型:</span>
-    <select id="modelSelect" onchange="onModelChange()"><option value="improved">TopInspect (拓察·优化后)</option><option value="baseline">Anomal-E-CBLOF (基线)</option></select>
+    <select id="modelSelect" onchange="onModelChange()"><option value="improved">TopInspect (拓察·优化后)</option><option value="graphids">GraphIDS 版</option><option value="baseline">Anomal-E-CBLOF (基线)</option></select>
     <span class="t-sep">|</span>
     <button onclick="startUploadDetection()" id="btnDetect"><i class="fa-solid fa-play"></i> 开始检测</button>
     <span style="font-size:8px;color:var(--text-dim)" id="detectStatus">就绪 · 等待检测</span>

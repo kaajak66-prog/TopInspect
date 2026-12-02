@@ -9,7 +9,7 @@ class JobManager:
     def __init__(self):
         self._jobs = {}      # job_id -> {stage, pct, rows_done, total_rows, error}
         self._results = {}   # job_id -> 优化后模型 bundle（主检测结果）
-        self._baseline = {}  # job_id -> 基础模型完整 bundle（按需计算一次并缓存）
+        self._alternatives = {}  # job_id -> {model_id: 完整 bundle}
         self._lock = threading.Lock()
 
     def create_job(self, df, run_fn):
@@ -47,11 +47,11 @@ class JobManager:
             return dict(self._jobs.get(job_id, {"stage": "error", "error": "job 不存在"}))
 
     def _bundle(self, job_id, model="improved"):
-        """按模型返回 bundle：improved=优化后(主结果)，baseline=基础(按需缓存)。"""
+        """按模型返回 bundle：improved=主结果，其余模型按需缓存。"""
         with self._lock:
-            if model == "baseline":
-                return self._baseline.get(job_id)
-            return self._results.get(job_id)
+            if model == "improved":
+                return self._results.get(job_id)
+            return self._alternatives.get(job_id, {}).get(model)
 
     def get_replay(self, job_id, model="improved"):
         b = self._bundle(job_id, model)
@@ -71,9 +71,15 @@ class JobManager:
 
     def get_baseline_cache(self, job_id):
         """已计算的基础模型完整 bundle，未算过返回 None。"""
-        with self._lock:
-            return self._baseline.get(job_id)
+        return self.get_model_cache(job_id, "baseline")
 
     def set_baseline_cache(self, job_id, bundle):
+        self.set_model_cache(job_id, "baseline", bundle)
+
+    def get_model_cache(self, job_id, model):
         with self._lock:
-            self._baseline[job_id] = bundle
+            return self._alternatives.get(job_id, {}).get(model)
+
+    def set_model_cache(self, job_id, model, bundle):
+        with self._lock:
+            self._alternatives.setdefault(job_id, {})[model] = bundle

@@ -11,6 +11,7 @@ from torch_geometric.data import Data
 
 from models.topinspect import TopInspect
 from models.anomal_e import AnomalECBLOF
+from models.graphids import GraphIDS
 from utils.dataloaders import SequentialDataset, collate_fn
 from utils.trainers import calculate_errors
 from server import config
@@ -158,6 +159,30 @@ def load_anomale_model(checkpoint_path=None, hparams=None):
     checkpoint_path = checkpoint_path or config.ANOMALE_CHECKPOINT
     hp = hparams or config.ANOMALE_HPARAMS
     return AnomalECBLOF.load_checkpoint(checkpoint_path, hp, device=DEVICE)
+
+
+def load_graphids_model(checkpoint_path=None, hparams=None):
+    """加载 GraphIDS 作者发布的 DGL 单跳 checkpoint，并用 PyG 等价实现推理。"""
+    checkpoint_path = checkpoint_path or config.GRAPHIDS_ORIGINAL_CHECKPOINT
+    hp = hparams or config.GRAPHIDS_ORIGINAL_HPARAMS
+    edim_in = len(config.EDGE_FEATURES_V3)
+    model = GraphIDS(
+        ndim_in=edim_in,
+        edim_in=edim_in,
+        edim_out=hp["edim_out"],
+        embed_dim=hp["ae_embedding_dim"],
+        num_heads=hp["num_heads"],
+        num_layers=hp["num_layers"],
+        window_size=hp["window_size"],
+        dropout=hp["dropout"],
+        ae_dropout=hp["ae_dropout"],
+        positional_encoding=hp["positional_encoding"],
+        agg_type=hp["agg_type"],
+        mask_ratio=hp["mask_ratio"],
+    ).to(DEVICE)
+    _, threshold = model.load_checkpoint(checkpoint_path)
+    model.eval()
+    return model, threshold
 
 
 def score_graph_anomale(graph, model):

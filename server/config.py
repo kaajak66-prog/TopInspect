@@ -28,6 +28,12 @@ BASELINE_CHECKPOINT = os.path.join(CHECKPOINT_DIR, "TopInspect_NF-UNSW-NB15-v3-e
 # 仅模型对比页用，不影响 TopInspect 主检测。checkpoint 含冻结的 pyod CBLOF。
 ANOMALE_CHECKPOINT = os.path.join(CHECKPOINT_DIR, "AnomalE_NF-UNSW-NB15-v3_42.ckpt")
 
+# GraphIDS 作者在 DGL 分支发布的 NF-UNSW-NB15-v3 原版预训练模型。
+# 运行时由 models/graphids.py 做单跳 DGL -> PyG state_dict 键名映射。
+GRAPHIDS_ORIGINAL_CHECKPOINT = os.path.join(
+    CHECKPOINT_DIR, "GraphIDS_NF-UNSW-NB15-v3_original.ckpt"
+)
+
 # 建图时从特征中排除的列（v3 规则，见 utils/dataloaders.py:153-164）
 NON_FEATURE_COLS_V3 = [
     "IPV4_SRC_ADDR",
@@ -97,6 +103,20 @@ ANOMALE_HPARAMS = {
     "dropout": 0.0,
     "n_clusters": 8,
     "contamination": 0.05,
+}
+
+# GraphIDS DGL 分支 configs/NF-UNSW-NB15-v3.yaml + main.py 中的固定 4 heads。
+GRAPHIDS_ORIGINAL_HPARAMS = {
+    "edim_out": 96,
+    "ae_embedding_dim": 48,
+    "num_heads": 4,
+    "num_layers": 1,
+    "window_size": 512,
+    "dropout": 0.0,
+    "ae_dropout": 0.0,
+    "positional_encoding": "None",
+    "agg_type": "mean",
+    "mask_ratio": 0.0,
 }
 
 TOTAL_STEPS = 300          # 回放帧数，与前端一致

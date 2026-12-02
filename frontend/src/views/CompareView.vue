@@ -9,6 +9,7 @@ const state = reactive({
   dataset: '',
   metricDefs: [],
   baseline: null,   // { id, name, subtitle, status, metrics }
+  original: null,
   improved: null,
 })
 
@@ -31,9 +32,9 @@ function barPct(def, v) {
   return Math.min(100, v * 100)
 }
 
-// 改进版 vs 基线：返回 { better:bool, deltaText } —— 数据齐全时才算
+// TopInspect vs GraphIDS 作者原版：返回 { better:bool, deltaText }。
 function verdict(def) {
-  const b = state.baseline?.metrics?.[def.key]
+  const b = state.original?.metrics?.[def.key]
   const im = state.improved?.metrics?.[def.key]
   if (b == null || im == null) return null
   const better = def.higherBetter ? im > b : im < b
@@ -52,6 +53,7 @@ async function load() {
     state.dataset = data.dataset
     state.metricDefs = data.metricDefs
     state.baseline = data.models.find(m => m.role === 'baseline')
+    state.original = data.models.find(m => m.role === 'original')
     state.improved = data.models.find(m => m.role === 'improved')
   } catch (e) {
     state.error = e.message || '加载失败'
@@ -69,7 +71,7 @@ onMounted(load)
     <div class="cmp-head">
       <div>
         <div class="cmp-title"><i class="fa-solid fa-scale-balanced"></i> 模型对比报告</div>
-        <div class="cmp-sub">Anomal-E-CBLOF vs TopInspect（拓察·优化后） · 数据集: {{ state.dataset || '—' }}</div>
+        <div class="cmp-sub">Anomal-E-CBLOF · GraphIDS 版 · TopInspect 优化版 · 数据集: {{ state.dataset || '—' }}</div>
       </div>
       <div class="cmp-actions">
         <button class="cmp-btn" @click="load"><i class="fa-solid fa-rotate-right"></i> 刷新</button>
@@ -92,6 +94,18 @@ onMounted(load)
       </div>
 
       <div class="cmp-vs"><i class="fa-solid fa-bolt"></i></div>
+
+      <div class="cmp-card original">
+        <div class="cmp-card-tag original-tag">GraphIDS 版</div>
+        <div class="cmp-card-name">{{ state.original?.name || 'GraphIDS 版' }}</div>
+        <div class="cmp-card-desc">{{ state.original?.subtitle }}</div>
+        <div class="cmp-card-status" :class="state.original?.status">
+          <i class="fa-solid" :class="state.original?.status==='ready' ? 'fa-circle-check' : 'fa-clock'"></i>
+          {{ state.original?.status === 'ready' ? '真实指标已就绪' : '待检测' }}
+        </div>
+      </div>
+
+      <div class="cmp-vs"><i class="fa-solid fa-arrow-right"></i></div>
 
       <div class="cmp-card improved">
         <div class="cmp-card-tag improved-tag">优化后 · 主角</div>
@@ -116,9 +130,15 @@ onMounted(load)
         <div class="cmp-bars">
           <!-- 基础 -->
           <div class="cmp-bar-line">
-            <span class="cmp-bar-role">基础</span>
+            <span class="cmp-bar-role">Anomal-E</span>
             <div class="cmp-bar-track"><div class="cmp-bar-fill base" :style="{ width: barPct(def, state.baseline?.metrics?.[def.key]) + '%' }"></div></div>
             <span class="cmp-bar-val">{{ fmt(def, state.baseline?.metrics?.[def.key]) }}</span>
+          </div>
+          <!-- GraphIDS 作者原版 -->
+          <div class="cmp-bar-line">
+            <span class="cmp-bar-role original">原版</span>
+            <div class="cmp-bar-track"><div class="cmp-bar-fill original" :style="{ width: barPct(def, state.original?.metrics?.[def.key]) + '%' }"></div></div>
+            <span class="cmp-bar-val original">{{ fmt(def, state.original?.metrics?.[def.key]) }}</span>
           </div>
           <!-- 优化后 -->
           <div class="cmp-bar-line">
@@ -144,7 +164,7 @@ onMounted(load)
 
     <div class="cmp-footer">
       <i class="fa-solid fa-circle-info"></i>
-      两个模型均基于本次上传数据的真实攻击标签实时计算指标。Anomal-E-CBLOF 为论文基线（E-GraphSAGE 自监督表征 + CBLOF 聚类离群检测），绿色徽章表示 TopInspect（拓察）优化后模型相对该基线的提升幅度。
+      三个模型均基于本次上传数据实时计算指标。GraphIDS 使用作者 DGL 分支发布的官方预训练权重；Anomal-E-CBLOF 是外部基线；绿色徽章表示 TopInspect 相对 GraphIDS 版的变化。
     </div>
   </div>
 </template>
@@ -163,10 +183,12 @@ onMounted(load)
 .cmp-cards{display:flex;align-items:stretch;gap:14px;margin-bottom:20px}
 .cmp-card{flex:1;border-radius:12px;padding:18px 20px;position:relative;overflow:hidden;backdrop-filter:blur(16px);border:1px solid}
 .cmp-card.baseline{background:linear-gradient(135deg,rgba(120,140,160,0.08),rgba(120,140,160,0.02));border-color:rgba(150,170,190,0.2)}
+.cmp-card.original{background:linear-gradient(135deg,rgba(138,92,246,0.12),rgba(82,45,140,0.04));border-color:rgba(165,120,255,0.35)}
 .cmp-card.improved{background:linear-gradient(135deg,rgba(0,212,255,0.12),rgba(0,255,135,0.04));border-color:rgba(0,212,255,0.4);box-shadow:0 0 30px rgba(0,212,255,0.12)}
 .cmp-card.improved.pending{border-style:dashed;opacity:0.92}
 .cmp-card-tag{display:inline-block;font-size:8px;font-weight:700;padding:2px 9px;border-radius:9px;background:rgba(150,170,190,0.15);color:var(--text-dim);letter-spacing:1px;margin-bottom:10px}
 .cmp-card-tag.improved-tag{background:rgba(0,212,255,0.18);color:var(--accent)}
+.cmp-card-tag.original-tag{background:rgba(165,120,255,0.18);color:#b995ff}
 .cmp-card-name{font-size:17px;font-weight:700;margin-bottom:3px}
 .cmp-card.improved .cmp-card-name{color:var(--accent)}
 .cmp-card-desc{font-size:10px;color:var(--text-dim);margin-bottom:14px}
@@ -186,14 +208,17 @@ onMounted(load)
 .cmp-hint{display:block;font-size:8px;color:var(--text-dim);margin-top:2px;font-weight:400}
 .cmp-bars{display:flex;flex-direction:column;gap:6px}
 .cmp-bar-line{display:flex;align-items:center;gap:8px}
-.cmp-bar-role{font-size:8px;color:var(--text-dim);width:34px;flex-shrink:0}
+.cmp-bar-role{font-size:8px;color:var(--text-dim);width:52px;flex-shrink:0}
+.cmp-bar-role.original{color:#b995ff}
 .cmp-bar-role.improved{color:var(--accent)}
 .cmp-bar-track{flex:1;height:10px;background:rgba(10,20,38,0.7);border-radius:5px;overflow:hidden;position:relative}
 .cmp-bar-fill{height:100%;border-radius:5px;transition:width 0.6s cubic-bezier(0.16,1,0.3,1)}
 .cmp-bar-fill.base{background:linear-gradient(90deg,#5a6e85,#8fa6bd)}
+.cmp-bar-fill.original{background:linear-gradient(90deg,#6340a4,#b995ff);box-shadow:0 0 8px rgba(165,120,255,0.35)}
 .cmp-bar-fill.imp{background:linear-gradient(90deg,#006994,#00d4ff);box-shadow:0 0 8px rgba(0,212,255,0.4)}
 .cmp-bar-pending{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:8px;color:var(--warn);letter-spacing:1px}
 .cmp-bar-val{font-size:11px;font-weight:700;font-family:var(--font-mono);width:64px;text-align:right;color:var(--text-dim)}
+.cmp-bar-val.original{color:#b995ff}
 .cmp-bar-val.imp{color:var(--accent)}
 .cmp-delta{text-align:center}
 .cmp-delta-badge{font-size:10px;font-weight:700;padding:3px 9px;border-radius:8px;display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono)}

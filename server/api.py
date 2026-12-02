@@ -112,8 +112,7 @@ async def progress(job_id: str):
 
 @app.get("/api/jobs/{job_id}/replay")
 def replay(job_id: str, model: str = "improved"):
-    if model == "baseline":
-        _get_anomale_bundle(job_id)  # 确保对比模型 bundle 已按需生成并缓存
+    _ensure_result_bundle(job_id, model)
     p = _mgr.get_replay(job_id, model)
     if p is None:
         raise HTTPException(404, "结果未就绪")
@@ -122,8 +121,7 @@ def replay(job_id: str, model: str = "improved"):
 
 @app.get("/api/jobs/{job_id}/metrics")
 def metrics(job_id: str, model: str = "improved"):
-    if model == "baseline":
-        _get_anomale_bundle(job_id)
+    _ensure_result_bundle(job_id, model)
     m = _mgr.get_metrics(job_id, model)
     if m is None:
         raise HTTPException(404, "结果未就绪")
@@ -216,7 +214,7 @@ def _get_baseline_bundle(job_id: str):
     feats/labels 全相同），仅换上基础模型的 scores/preds/threshold/latency。
     未就绪或无图返回 None。
     """
-    cached = _mgr.get_baseline_cache(job_id)
+    cached = _mgr.get_model_cache(job_id, "topinspect-legacy")
     if cached is not None:
         return cached
     main = _mgr.get_raw(job_id, "improved")
@@ -243,7 +241,7 @@ def _get_baseline_bundle(job_id: str):
         "feats": main.get("feats"),
         "total_rows": main["total_rows"],
     }
-    _mgr.set_baseline_cache(job_id, bundle)
+    _mgr.set_model_cache(job_id, "topinspect-legacy", bundle)
     return bundle
 
 
@@ -265,9 +263,9 @@ def _get_anomale_bundle(job_id: str):
 
     复用主 job 的图结构与真值（node_list/src_idx/dst_idx/ts_ms/attacks/feats/labels
     全相同），仅换上 Anomal-E 的 scores/preds/threshold/latency。未就绪或无图返回 None。
-    缓存复用 JobManager 的 baseline 槽（对比模型槽），无需改 jobs.py。
+    结果缓存到 JobManager 的 ``baseline`` 模型槽。
     """
-    cached = _mgr.get_baseline_cache(job_id)
+    cached = _mgr.get_model_cache(job_id, "baseline")
     if cached is not None:
         return cached
     main = _mgr.get_raw(job_id, "improved")
@@ -293,14 +291,71 @@ def _get_anomale_bundle(job_id: str):
         "feats": main.get("feats"),
         "total_rows": main["total_rows"],
     }
-    _mgr.set_baseline_cache(job_id, bundle)
+    _mgr.set_model_cache(job_id, "baseline", bundle)
     return bundle
+
+
+# GraphIDS 作者原版 checkpoint 懒加载；DGL 键名由 models/graphids.py 转为 PyG。
+_graphids_model = None
+_graphids_threshold = None
+
+
+def _ensure_graphids_model():
+    global _graphids_model, _graphids_threshold
+    if _graphids_model is None:
+        if not os.path.exists(config.GRAPHIDS_ORIGINAL_CHECKPOINT):
+            raise HTTPException(
+                500, f"GraphIDS 原版 checkpoint 缺失: {config.GRAPHIDS_ORIGINAL_CHECKPOINT}"
+            )
+        _graphids_model, _graphids_threshold = inference.load_graphids_model()
+    return _graphids_model, _graphids_threshold
+
+
+def _get_graphids_bundle(job_id: str):
+    cached = _mgr.get_model_cache(job_id, "graphids")
+    if cached is not None:
+        return cached
+    main = _mgr.get_raw(job_id, "improved")
+    if not main:
+        return None
+    graph = main["result"].get("graph")
+    if graph is None:
+        return None
+    model, threshold = _ensure_graphids_model()
+    scored = inference.score_graph(graph, model, threshold)
+    result = dict(main["result"])
+    result.update({
+        "scores": scored["scores"],
+        "preds": scored["preds"],
+        "threshold": scored["threshold"],
+        "latency_ms": scored["latency_ms"],
+    })
+    bundle = {
+        "result": result,
+        "ts_ms": main["ts_ms"],
+        "attacks": main["attacks"],
+        "labels": main["labels"],
+        "feats": main.get("feats"),
+        "total_rows": main["total_rows"],
+    }
+    _mgr.set_model_cache(job_id, "graphids", bundle)
+    return bundle
+
+
+def _ensure_result_bundle(job_id: str, model: str):
+    if model == "baseline":
+        return _get_anomale_bundle(job_id)
+    if model == "graphids":
+        return _get_graphids_bundle(job_id)
+    return _mgr.get_raw(job_id, "improved")
 
 
 def _compare_metrics(job_id: str, model: str):
     """指定模型对上传数据的真实对比指标。无标签/未就绪返回 None。"""
     if model == "baseline":
         bundle = _get_anomale_bundle(job_id)
+    elif model == "graphids":
+        bundle = _get_graphids_bundle(job_id)
     else:
         bundle = _mgr.get_raw(job_id, "improved")
     if not bundle:
@@ -310,15 +365,16 @@ def _compare_metrics(job_id: str, model: str):
 
 @app.get("/api/compare")
 def compare(job_id: str | None = None):
-    """模型对比：Anomal-E-CBLOF(论文基线) vs TopInspect·拓察(优化后主检测)。
+    """模型对比：Anomal-E、GraphIDS 作者原版与 TopInspect 优化版。
 
-    两个模型对同一份上传数据实跑、复用同一张图、按真实标签算指标。
+    三个模型对同一份上传数据实跑、复用同一张图、按真实标签算指标。
     - 优化后：复用 job 已有推理结果。
     - Anomal-E-CBLOF：按需用 E-GraphSAGE 编码器 + CBLOF 跑同一张图，结果缓存。
-    无标签数据集时两槽 metrics 为 None（前端显示 --）。
+    无标签数据集时监督指标为 None（前端显示 --）。
     """
     improved_metrics = _compare_metrics(job_id, "improved") if job_id else None
     baseline_metrics = _compare_metrics(job_id, "baseline") if job_id else None
+    graphids_metrics = _compare_metrics(job_id, "graphids") if job_id else None
     return {
         "dataset": config.DEFAULT_DATASET,
         "metricDefs": _COMPARE_METRIC_DEFS,
@@ -339,6 +395,14 @@ def compare(job_id: str | None = None):
                 "status": "ready" if improved_metrics else "waiting",
                 "metrics": improved_metrics,
             },
+            {
+                "id": "graphids",
+                "name": "GraphIDS 版",
+                "subtitle": "NeurIPS 2025 · DGL 分支官方预训练 checkpoint",
+                "role": "original",
+                "status": "ready" if graphids_metrics else "waiting",
+                "metrics": graphids_metrics,
+            },
         ],
     }
 
@@ -346,7 +410,7 @@ def compare(job_id: str | None = None):
 @app.get("/api/jobs/{job_id}/nodes/{ip}")
 def node_detail(job_id: str, ip: str, model: str = "improved"):
     from server import aggregate
-    b = _get_anomale_bundle(job_id) if model == "baseline" else _mgr.get_raw(job_id, "improved")
+    b = _ensure_result_bundle(job_id, model)
     if not b:
         raise HTTPException(404, "结果未就绪")
     return aggregate.node_detail(b["result"], b["ts_ms"], b["attacks"], ip)
@@ -356,7 +420,7 @@ def node_detail(job_id: str, ip: str, model: str = "improved"):
 def edge_flows(job_id: str, src: str, dst: str, page: int = 0, size: int = 50,
                model: str = "improved"):
     from server import aggregate
-    b = _get_anomale_bundle(job_id) if model == "baseline" else _mgr.get_raw(job_id, "improved")
+    b = _ensure_result_bundle(job_id, model)
     if not b:
         raise HTTPException(404, "结果未就绪")
     return aggregate.edge_flows(b["result"], b["ts_ms"], b["attacks"], src, dst, page, size)

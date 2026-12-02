@@ -31,3 +31,7 @@ outputs/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local scratch renders
+.tmp/
+release/TopInspect-Demo.zip
